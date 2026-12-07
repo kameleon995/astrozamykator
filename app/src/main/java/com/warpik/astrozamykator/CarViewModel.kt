@@ -24,10 +24,11 @@ class CarViewModel(private val carEventDao: CarEventDao) : ViewModel() {
     private val _filterEndDate = MutableStateFlow<Long?>(null)
     val filterEndDate: StateFlow<Long?> = _filterEndDate
 
-    val allEvents: StateFlow<List<CarEvent>> = combine(
+    /** Filtered history for the list, each event with its partner (no per-card DB queries). */
+    val rows: StateFlow<List<EventRow>> = combine(
         carEventDao.getAllEvents(), _filterType, _filterStartDate, _filterEndDate
     ) { events, type, start, end ->
-        EventFilter.apply(events, type, start, end)
+        EventRow.build(events, EventFilter.apply(events, type, start, end))
     }
         .stateIn(
             scope = viewModelScope,
@@ -61,28 +62,18 @@ class CarViewModel(private val carEventDao: CarEventDao) : ViewModel() {
         }
     }
 
-    suspend fun getEventById(id: Int): CarEvent? {
-        return carEventDao.getEventById(id)
-    }
-
     fun deleteEvent(event: CarEvent) {
         viewModelScope.launch {
-            // If the event is linked, unlink the partner before deleting
-            event.linkedEventId?.let { partnerId ->
-                val partner = carEventDao.getEventById(partnerId)
-                if (partner != null) {
-                    carEventDao.update(partner.copy(linkedEventId = null))
-                }
-            }
-            carEventDao.delete(event)
+            // Clears the partner's link and deletes the event in one transaction.
+            carEventDao.deleteAndUnlink(event.id)
         }
     }
 
     // --- Backup / restore ---
 
-    /** Short messages for the UI (shown in a snackbar). */
-    private val _messages = Channel<String>(Channel.BUFFERED)
-    val messages: Flow<String> = _messages.receiveAsFlow()
+    /** Short messages for the UI (shown in a snackbar); translated by the UI. */
+    private val _messages = Channel<UiMessage>(Channel.BUFFERED)
+    val messages: Flow<UiMessage> = _messages.receiveAsFlow()
 
     /** Events read from a backup file, waiting for the user to confirm the restore. */
     private val _pendingImport = MutableStateFlow<List<CarEvent>?>(null)
@@ -98,9 +89,9 @@ class CarViewModel(private val carEventDao: CarEventDao) : ViewModel() {
                         ?: throw IllegalStateException("Cannot open the file for writing")
                     stream.bufferedWriter().use { it.write(json) }
                 }
-                _messages.send("Exported ${events.size} events")
+                _messages.send(UiMessage.Count(R.plurals.message_exported, events.size))
             } catch (e: Exception) {
-                _messages.send("Export failed: ${e.message}")
+                _messages.send(UiMessage.Text(R.string.message_export_failed))
             }
         }
     }
@@ -115,8 +106,10 @@ class CarViewModel(private val carEventDao: CarEventDao) : ViewModel() {
                     stream.bufferedReader().use { it.readText() }
                 }
                 _pendingImport.value = EventBackup.fromJson(json)
+            } catch (e: EventBackup.InvalidBackupException) {
+                _messages.send(UiMessage.from(e))
             } catch (e: Exception) {
-                _messages.send("Import failed: ${e.message}")
+                _messages.send(UiMessage.Text(R.string.message_import_failed))
             }
         }
     }
@@ -127,9 +120,9 @@ class CarViewModel(private val carEventDao: CarEventDao) : ViewModel() {
         viewModelScope.launch {
             try {
                 carEventDao.replaceAll(events)
-                _messages.send("Restored ${events.size} events")
+                _messages.send(UiMessage.Count(R.plurals.message_restored, events.size))
             } catch (e: Exception) {
-                _messages.send("Import failed: ${e.message}")
+                _messages.send(UiMessage.Text(R.string.message_restore_failed))
             }
         }
     }

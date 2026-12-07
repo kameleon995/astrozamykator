@@ -35,20 +35,29 @@ object DateRangeUtils {
             .minusDays((days - 1).toLong())
             .atStartOfDay(zone).toInstant().toEpochMilli()
 
+    /** Texts around the dates; the app passes translated strings from strings.xml. */
+    data class RangeLabels(
+        val between: (String, String) -> String = { a, b -> "$a – $b" },
+        val from: (String) -> String = { "From $it" },
+        val until: (String) -> String = { "Until $it" },
+        val any: String = "Any date"
+    )
+
     /** Human-readable range, e.g. "Dec 1 – Dec 7", "From Dec 1", "Until Dec 7" or "Any date". */
     fun formatRange(
         start: Long?,
         end: Long?,
         zone: ZoneId = ZoneId.systemDefault(),
-        locale: Locale = Locale.getDefault()
+        locale: Locale = Locale.getDefault(),
+        labels: RangeLabels = RangeLabels()
     ): String {
         val formatter = DateTimeFormatter.ofPattern("MMM d", locale)
         fun fmt(millis: Long) = Instant.ofEpochMilli(millis).atZone(zone).format(formatter)
         return when {
-            start != null && end != null -> "${fmt(start)} – ${fmt(end)}"
-            start != null -> "From ${fmt(start)}"
-            end != null -> "Until ${fmt(end)}"
-            else -> "Any date"
+            start != null && end != null -> labels.between(fmt(start), fmt(end))
+            start != null -> labels.from(fmt(start))
+            end != null -> labels.until(fmt(end))
+            else -> labels.any
         }
     }
 

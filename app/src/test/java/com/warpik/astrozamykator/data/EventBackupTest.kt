@@ -31,6 +31,19 @@ class EventBackupTest {
         assertNull(EventBackup.fromJson(json).single().linkedEventId)
     }
 
+    @Test
+    fun oneSidedOrSameTypeLinks_areDropped() {
+        val json = EventBackup.toJson(
+            listOf(
+                CarEvent(id = 1, type = "LOCK", timestamp = 1L, linkedEventId = 2), // 2 does not link back
+                CarEvent(id = 2, type = "UNLOCK", timestamp = 2L, wasLocked = true),
+                CarEvent(id = 3, type = "LOCK", timestamp = 3L, linkedEventId = 4), // LOCK <-> LOCK
+                CarEvent(id = 4, type = "LOCK", timestamp = 4L, linkedEventId = 3)
+            )
+        )
+        assertEquals(listOf(null, null, null, null), EventBackup.fromJson(json).map { it.linkedEventId })
+    }
+
     @Test(expected = EventBackup.InvalidBackupException::class)
     fun notJson_isRejected() {
         EventBackup.fromJson("this is not json")

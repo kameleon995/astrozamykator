@@ -1,3 +1,97 @@
 <resources>
     <string name="app_name">astrozamykator</string>
+
+    <!-- Main screen -->
+    <string name="main_title">Astrozamykator</string>
+    <string name="action_filter">Filter</string>
+    <string name="action_more_options">More options</string>
+    <string name="action_export_history">Export history</string>
+    <string name="action_import_history">Import history</string>
+    <string name="button_lock">LOCK</string>
+    <string name="button_unlock">UNLOCK</string>
+    <string name="history_title">Activity History</string>
+
+    <!-- Event cards -->
+    <string name="event_type_lock">LOCK</string>
+    <string name="event_type_unlock">UNLOCK</string>
+    <string name="event_found_locked">Found locked</string>
+    <string name="event_self_unlocked">SELF-UNLOCKED!</string>
+    <!-- %s: time of the partner event, e.g. "16:50:17 (Dec 07)" -->
+    <string name="event_unlocked_at">Unlocked at %s</string>
+    <string name="event_locked_at">Locked at %s</string>
+    <string name="event_partner_missing">…</string>
+    <string name="event_still_locked">Still locked…</string>
+    <string name="event_no_preceding_lock">No preceding lock recorded</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- Common buttons -->
+    <string name="action_cancel">Cancel</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_ok">OK</string>
+
+    <!-- Delete dialog -->
+    <string name="delete_title">Delete Event?</string>
+    <string name="delete_message">Are you sure you want to remove this log entry?</string>
+
+    <!-- Unlock dialog -->
+    <string name="unlock_title">Unlock Check</string>
+    <string name="unlock_question">How did you find the car?</string>
+    <string name="unlock_still_locked">STILL LOCKED</string>
+    <string name="unlock_unlocked_itself">UNLOCKED ITSELF!</string>
+
+    <!-- Active filters row -->
+    <string name="filters_label">Filters: </string>
+    <string name="filters_clear">Clear</string>
+
+    <!-- Filter dialog -->
+    <string name="filter_title">Filter Events</string>
+    <string name="filter_type">Type</string>
+    <string name="filter_all">All</string>
+    <string name="filter_lock">Lock</string>
+    <string name="filter_unlock">Unlock</string>
+    <string name="filter_self_unlocked_only">Self-unlocked only</string>
+    <string name="filter_chip_lock">LOCK</string>
+    <string name="filter_chip_unlock">UNLOCK</string>
+    <string name="filter_chip_self_unlocked">Self-unlocked</string>
+    <string name="filter_date_range">Date range</string>
+    <string name="filter_any">Any</string>
+    <string name="filter_last_7_days">7 days</string>
+    <string name="filter_last_30_days">30 days</string>
+    <string name="filter_choose_dates">Choose dates…</string>
+
+    <!-- Date range labels; %1$s / %2$s are dates like "Dec 1" -->
+    <string name="range_between">%1$s – %2$s</string>
+    <string name="range_from">From %s</string>
+    <string name="range_until">Until %s</string>
+    <string name="range_any">Any date</string>
+
+    <!-- Backup / restore -->
+    <!-- %s: date as yyyy-MM-dd. Kept the same in every language so backups are easy to find. -->
+    <string name="backup_file_name" translatable="false">astrozamykator-backup-%s.json</string>
+    <string name="restore_title">Restore history?</string>
+    <plurals name="restore_message">
+        <item quantity="one">The backup has %d event. Restoring replaces the whole current history and cannot be undone. Export the current history first if you want to keep it.</item>
+        <item quantity="other">The backup has %d events. Restoring replaces the whole current history and cannot be undone. Export the current history first if you want to keep it.</item>
+    </plurals>
+    <string name="action_restore">Restore</string>
+    <plurals name="message_exported">
+        <item quantity="one">Exported %d event</item>
+        <item quantity="other">Exported %d events</item>
+    </plurals>
+    <plurals name="message_restored">
+        <item quantity="one">Restored %d event</item>
+        <item quantity="other">Restored %d events</item>
+    </plurals>
+    <string name="message_export_failed">Export failed: the file could not be written.</string>
+    <string name="message_import_failed">Import failed: the file could not be read.</string>
+    <string name="message_restore_failed">Restore failed: the history was not changed.</string>
+
+    <!-- Reasons why a backup file is rejected -->
+    <string name="backup_error_not_ours">Import failed: this file is not an Astrozamykator backup.</string>
+    <!-- %d: version number found in the file -->
+    <string name="backup_error_version">Import failed: unsupported backup version %d.</string>
+    <!-- %1$s: the unknown type, %2$d: position in the file -->
+    <string name="backup_error_unknown_type">Import failed: unknown event type \"%1$s\" at position %2$d.</string>
+    <string name="backup_error_duplicate_ids">Import failed: the backup contains duplicate event ids.</string>
+    <string name="backup_error_damaged">Import failed: the file is damaged or not a JSON backup.</string>
 </resources>

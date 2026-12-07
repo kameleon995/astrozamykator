@@ -18,8 +18,8 @@ class EventFilterTest {
     }
 
     @Test
-    fun selfUnlockedOnly_returnsOnlyAnomalies() {
-        assertEquals(listOf(selfUnlocked), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, null, null))
+    fun selfUnlockedOnly_returnsAnomaliesIncludingUnlocksWithoutAnswer() {
+        assertEquals(listOf(selfUnlocked, oldUnlockNoInfo), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, null, null))
     }
 
     @Test
@@ -32,12 +32,7 @@ class EventFilterTest {
     fun dateRange_isInclusive_andCombinesWithType() {
         assertEquals(listOf(foundLocked, selfUnlocked), EventFilter.apply(all, null, 200, 300))
         assertEquals(listOf(selfUnlocked), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, 200, 300))
-        assertEquals(emptyList<CarEvent>(), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, 301, null))
-    }
-
-    @Test
-    fun label_isReadable() {
-        assertEquals("Self-unlocked", EventFilter.label(EventFilter.SELF_UNLOCKED))
-        assertEquals("LOCK", EventFilter.label(EventFilter.LOCK))
+        assertEquals(listOf(oldUnlockNoInfo), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, 301, null))
+        assertEquals(emptyList<CarEvent>(), EventFilter.apply(all, EventFilter.SELF_UNLOCKED, 401, null))
     }
 }

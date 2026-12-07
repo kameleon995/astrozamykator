@@ -7,15 +7,13 @@ object EventFilter {
     const val LOCK = "LOCK"
     const val UNLOCK = "UNLOCK"
 
-    /** Anomalies only: UNLOCK events where the car was found unlocked (`wasLocked == false`). */
+    /**
+     * Anomalies only: UNLOCK events where the car was not confirmed locked. An UNLOCK with no
+     * answer (`wasLocked == null`, old entries) also counts, because "found locked" was not recorded.
+     */
     const val SELF_UNLOCKED = "SELF_UNLOCKED"
 
-    fun isAnomaly(event: CarEvent): Boolean = event.type == UNLOCK && event.wasLocked == false
-
-    fun label(filterType: String): String = when (filterType) {
-        SELF_UNLOCKED -> "Self-unlocked"
-        else -> filterType
-    }
+    fun isAnomaly(event: CarEvent): Boolean = event.type == UNLOCK && event.wasLocked != true
 
     fun apply(events: List<CarEvent>, type: String?, start: Long?, end: Long?): List<CarEvent> =
         events.filter { event ->

@@ -60,6 +60,19 @@ abstract class CarEventDao {
     @Query("SELECT * FROM car_events WHERE id = :id")
     abstract suspend fun getEventById(id: Int): CarEvent?
 
+    @Query("UPDATE car_events SET linkedEventId = NULL WHERE linkedEventId = :id")
+    abstract suspend fun unlinkFrom(id: Int)
+
+    @Query("DELETE FROM car_events WHERE id = :id")
+    abstract suspend fun deleteById(id: Int)
+
+    /** Deletes an event and clears the partner's link to it, in one transaction. */
+    @Transaction
+    open suspend fun deleteAndUnlink(id: Int) {
+        unlinkFrom(id)
+        deleteById(id)
+    }
+
     /**
      * Replaces the whole history with [events] in one transaction.
      * Event ids are kept, so LOCK <-> UNLOCK links stay valid.

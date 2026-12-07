@@ -16,17 +16,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.warpik.astrozamykator.data.CarEvent
-import java.text.SimpleDateFormat
-import java.util.*
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MainScreen(viewModel: CarViewModel) {
-    val events by viewModel.allEvents.collectAsState()
+    val rows by viewModel.rows.collectAsState()
     var showUnlockDialog by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
 
@@ -36,6 +41,7 @@ fun MainScreen(viewModel: CarViewModel) {
     val pendingImport by viewModel.pendingImport.collectAsState()
 
     val context = LocalContext.current
+    val resources = LocalResources.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showMenu by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
@@ -43,13 +49,13 @@ fun MainScreen(viewModel: CarViewModel) {
     // When a new event lands at the top of the list (or the top changes after a filter,
     // delete or import), scroll up so it is visible. Without this, LazyColumn keeps its
     // position anchored to the previously first item and the new event stays off-screen.
-    val topEventId = events.firstOrNull()?.id
+    val topEventId = rows.firstOrNull()?.event?.id
     LaunchedEffect(topEventId) {
         if (topEventId != null) listState.animateScrollToItem(0)
     }
 
     LaunchedEffect(Unit) {
-        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it.resolve(resources)) }
     }
 
     val exportLauncher = rememberLauncherForActivityResult(
@@ -60,34 +66,36 @@ fun MainScreen(viewModel: CarViewModel) {
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let { viewModel.readBackup(it, context.contentResolver) } }
 
+    val backupFileName = stringResource(R.string.backup_file_name, backupDateStamp())
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("Astrozamykator") },
+                title = { Text(stringResource(R.string.main_title)) },
                 actions = {
                     IconButton(onClick = { showFilterSheet = true }) {
                         Icon(
                             Icons.Default.FilterList,
-                            contentDescription = "Filter",
+                            contentDescription = stringResource(R.string.action_filter),
                             tint = if (filterType != null || filterStart != null || filterEnd != null) MaterialTheme.colorScheme.primary else Color.Gray
                         )
                     }
                     Box {
                         IconButton(onClick = { showMenu = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                            Icon(Icons.Default.MoreVert, contentDescription = stringResource(R.string.action_more_options))
                         }
                         DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
                             DropdownMenuItem(
-                                text = { Text("Export history") },
+                                text = { Text(stringResource(R.string.action_export_history)) },
                                 leadingIcon = { Icon(Icons.Default.Upload, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
-                                    exportLauncher.launch("astrozamykator-backup-${backupDateStamp()}.json")
+                                    exportLauncher.launch(backupFileName)
                                 }
                             )
                             DropdownMenuItem(
-                                text = { Text("Import history") },
+                                text = { Text(stringResource(R.string.action_import_history)) },
                                 leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
                                 onClick = {
                                     showMenu = false
@@ -129,7 +137,7 @@ fun MainScreen(viewModel: CarViewModel) {
             )
 
             Text(
-                "Activity History",
+                stringResource(R.string.history_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.secondary,
                 modifier = Modifier.align(Alignment.Start)
@@ -141,11 +149,10 @@ fun MainScreen(viewModel: CarViewModel) {
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                items(events, key = { it.id }) { event ->
+                items(rows, key = { it.event.id }) { row ->
                     EventItemLinked(
-                        event = event,
-                        viewModel = viewModel,
-                        onDelete = { viewModel.deleteEvent(event) }
+                        row = row,
+                        onDelete = { viewModel.deleteEvent(row.event) }
                     )
                 }
             }
@@ -165,18 +172,15 @@ fun MainScreen(viewModel: CarViewModel) {
     pendingImport?.let { imported ->
         AlertDialog(
             onDismissRequest = { viewModel.cancelImport() },
-            title = { Text("Restore history?") },
+            title = { Text(stringResource(R.string.restore_title)) },
             text = {
-                Text(
-                    "The backup has ${imported.size} events. Restoring replaces the whole current history " +
-                        "and cannot be undone. Export the current history first if you want to keep it."
-                )
+                Text(pluralStringResource(R.plurals.restore_message, imported.size, imported.size))
             },
             confirmButton = {
-                TextButton(onClick = { viewModel.confirmImport() }) { Text("Restore", color = Color.Red) }
+                TextButton(onClick = { viewModel.confirmImport() }) { Text(stringResource(R.string.action_restore), color = Color.Red) }
             },
             dismissButton = {
-                TextButton(onClick = { viewModel.cancelImport() }) { Text("Cancel") }
+                TextButton(onClick = { viewModel.cancelImport() }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -210,7 +214,7 @@ fun MainActionButtons(onLockClick: () -> Unit, onUnlockClick: () -> Unit) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.Lock, contentDescription = null, modifier = Modifier.size(32.dp))
-                Text("LOCK", fontSize = 18.sp)
+                Text(stringResource(R.string.button_lock), fontSize = 18.sp)
             }
         }
         Button(
@@ -221,25 +225,20 @@ fun MainActionButtons(onLockClick: () -> Unit, onUnlockClick: () -> Unit) {
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Default.LockOpen, contentDescription = null, modifier = Modifier.size(32.dp))
-                Text("UNLOCK", fontSize = 18.sp)
+                Text(stringResource(R.string.button_unlock), fontSize = 18.sp)
             }
         }
     }
 }
 
 @Composable
-fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Unit) {
-    var linkedEvent by remember(event.linkedEventId) { mutableStateOf<CarEvent?>(null) }
+fun EventItemLinked(row: EventRow, onDelete: () -> Unit) {
+    val event = row.event
+    val linkedEvent = row.partner
     var showDeleteConfirm by remember { mutableStateOf(false) }
 
-    LaunchedEffect(event.linkedEventId) {
-        if (event.linkedEventId != null) {
-            linkedEvent = viewModel.getEventById(event.linkedEventId)
-        }
-    }
-
-    val isLock = event.type == "LOCK"
-    val isSelfUnlocked = event.type == "UNLOCK" && event.wasLocked == false
+    val isLock = event.type == EventFilter.LOCK
+    val isSelfUnlocked = EventFilter.isAnomaly(event)
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -262,7 +261,7 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = event.type,
+                    text = stringResource(if (isLock) R.string.event_type_lock else R.string.event_type_unlock),
                     fontWeight = FontWeight.Bold,
                     color = if (isLock) Color(0xFF2E7D32) else Color(0xFF1565C0)
                 )
@@ -279,16 +278,17 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
                 ) {
                     Icon(
                         Icons.Default.Delete,
-                        contentDescription = "Delete",
+                        contentDescription = stringResource(R.string.action_delete),
                         tint = Color.Gray.copy(alpha = 0.6f),
                         modifier = Modifier.size(16.dp)
                     )
                 }
             }
 
-            if (event.type == "UNLOCK") {
+            if (event.type == EventFilter.UNLOCK) {
                 Text(
-                    text = if (event.wasLocked == true) "Found locked" else "SELF-UNLOCKED!",
+                    // No answer recorded (old entries) counts as self-unlocked, same as in the filter.
+                    text = stringResource(if (isSelfUnlocked) R.string.event_self_unlocked else R.string.event_found_locked),
                     // Same size as the other status lines ("Still locked...", "Locked at ...").
                     // Without an explicit style this used the default bodyLarge (16sp) instead of 12sp.
                     style = MaterialTheme.typography.bodySmall,
@@ -314,8 +314,11 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
                         )
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
-                            text = if (isLock) "Unlocked at ${linkedEvent?.let { formatTimestamp(it.timestamp) } ?: "..."}"
-                                   else "Locked at ${linkedEvent?.let { formatTimestamp(it.timestamp) } ?: "..."}",
+                            text = stringResource(
+                                if (isLock) R.string.event_unlocked_at else R.string.event_locked_at,
+                                linkedEvent?.let { formatTimestamp(it.timestamp) }
+                                    ?: stringResource(R.string.event_partner_missing)
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = Color.Black.copy(alpha = 0.7f)
                         )
@@ -323,13 +326,13 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
                 }
             } else if (isLock) {
                 Text(
-                    "Still locked...",
+                    stringResource(R.string.event_still_locked),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black.copy(alpha = 0.6f)
                 )
-            } else if (event.type == "UNLOCK") {
+            } else if (event.type == EventFilter.UNLOCK) {
                 Text(
-                    "No preceding lock recorded",
+                    stringResource(R.string.event_no_preceding_lock),
                     style = MaterialTheme.typography.bodySmall,
                     color = Color.Black.copy(alpha = 0.6f)
                 )
@@ -340,16 +343,16 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            title = { Text("Delete Event?") },
-            text = { Text("Are you sure you want to remove this log entry?") },
+            title = { Text(stringResource(R.string.delete_title)) },
+            text = { Text(stringResource(R.string.delete_message)) },
             confirmButton = {
                 TextButton(onClick = {
                     onDelete()
                     showDeleteConfirm = false
-                }) { Text("Delete", color = Color.Red) }
+                }) { Text(stringResource(R.string.action_delete), color = Color.Red) }
             },
             dismissButton = {
-                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+                TextButton(onClick = { showDeleteConfirm = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         )
     }
@@ -362,16 +365,16 @@ fun ActiveFiltersView(filterType: String?, filterStart: Long?, filterEnd: Long?,
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Filters: ", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
+            Text(stringResource(R.string.filters_label), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
             if (filterType != null) {
-                SuggestionChip(onClick = {}, label = { Text(EventFilter.label(filterType)) }, modifier = Modifier.padding(end = 4.dp))
+                SuggestionChip(onClick = {}, label = { Text(filterChipLabel(filterType)) }, modifier = Modifier.padding(end = 4.dp))
             }
             if (filterStart != null || filterEnd != null) {
-                SuggestionChip(onClick = {}, label = { Text(DateRangeUtils.formatRange(filterStart, filterEnd)) })
+                SuggestionChip(onClick = {}, label = { Text(DateRangeUtils.formatRange(filterStart, filterEnd, labels = rangeLabels())) })
             }
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                "Clear",
+                stringResource(R.string.filters_clear),
                 modifier = Modifier.clickable { onClear() },
                 color = MaterialTheme.colorScheme.primary,
                 style = MaterialTheme.typography.bodySmall
@@ -384,14 +387,14 @@ fun ActiveFiltersView(filterType: String?, filterStart: Long?, filterEnd: Long?,
 fun UnlockDialog(onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Unlock Check") },
-        text = { Text("How did you find the car?") },
+        title = { Text(stringResource(R.string.unlock_title)) },
+        text = { Text(stringResource(R.string.unlock_question)) },
         confirmButton = {
             Button(
                 onClick = { onConfirm(true) },
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF4CAF50)),
                 modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)
-            ) { Text("STILL LOCKED") }
+            ) { Text(stringResource(R.string.unlock_still_locked)) }
         },
         dismissButton = {
             OutlinedButton(
@@ -401,7 +404,7 @@ fun UnlockDialog(onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
             ) {
                 Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("UNLOCKED ITSELF!")
+                Text(stringResource(R.string.unlock_unlocked_itself))
             }
         }
     )
@@ -423,10 +426,10 @@ fun FilterDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Filter Events") },
+        title = { Text(stringResource(R.string.filter_title)) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Type", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.filter_type), style = MaterialTheme.typography.titleSmall)
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -434,37 +437,37 @@ fun FilterDialog(
                     FilterChip(
                         selected = selectedType == null,
                         onClick = { selectedType = null },
-                        label = { Text("All") })
+                        label = { Text(stringResource(R.string.filter_all)) })
                     FilterChip(
-                        selected = selectedType == "LOCK",
-                        onClick = { selectedType = "LOCK" },
-                        label = { Text("Lock") })
+                        selected = selectedType == EventFilter.LOCK,
+                        onClick = { selectedType = EventFilter.LOCK },
+                        label = { Text(stringResource(R.string.filter_lock)) })
                     FilterChip(
-                        selected = selectedType == "UNLOCK",
-                        onClick = { selectedType = "UNLOCK" },
-                        label = { Text("Unlock") })
+                        selected = selectedType == EventFilter.UNLOCK,
+                        onClick = { selectedType = EventFilter.UNLOCK },
+                        label = { Text(stringResource(R.string.filter_unlock)) })
                     FilterChip(
                         selected = selectedType == EventFilter.SELF_UNLOCKED,
                         onClick = { selectedType = EventFilter.SELF_UNLOCKED },
                         leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp)) },
-                        label = { Text("Self-unlocked only") })
+                        label = { Text(stringResource(R.string.filter_self_unlocked_only)) })
                 }
 
                 Spacer(modifier = Modifier.height(8.dp))
-                Text("Date range", style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.filter_date_range), style = MaterialTheme.typography.titleSmall)
                 Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(
                         selected = start == null && end == null,
                         onClick = { start = null; end = null },
-                        label = { Text("Any") })
+                        label = { Text(stringResource(R.string.filter_any)) })
                     FilterChip(
                         selected = end == null && start == DateRangeUtils.startOfLastDays(7),
                         onClick = { start = DateRangeUtils.startOfLastDays(7); end = null },
-                        label = { Text("7 days") })
+                        label = { Text(stringResource(R.string.filter_last_7_days)) })
                     FilterChip(
                         selected = end == null && start == DateRangeUtils.startOfLastDays(30),
                         onClick = { start = DateRangeUtils.startOfLastDays(30); end = null },
-                        label = { Text("30 days") })
+                        label = { Text(stringResource(R.string.filter_last_30_days)) })
                 }
                 OutlinedButton(
                     onClick = { showDatePicker = true },
@@ -472,15 +475,18 @@ fun FilterDialog(
                 ) {
                     Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(if (start == null && end == null) "Choose dates..." else DateRangeUtils.formatRange(start, end))
+                    Text(
+                        if (start == null && end == null) stringResource(R.string.filter_choose_dates)
+                        else DateRangeUtils.formatRange(start, end, labels = rangeLabels())
+                    )
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(selectedType, start, end) }) { Text("Apply") }
+            TextButton(onClick = { onApply(selectedType, start, end) }) { Text(stringResource(R.string.action_apply)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) }
         }
     )
 
@@ -503,10 +509,10 @@ fun FilterDialog(
                         }
                         showDatePicker = false
                     }
-                ) { Text("OK") }
+                ) { Text(stringResource(R.string.action_ok)) }
             },
             dismissButton = {
-                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+                TextButton(onClick = { showDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
             }
         ) {
             DateRangePicker(state = pickerState, modifier = Modifier.weight(1f))
@@ -514,10 +520,37 @@ fun FilterDialog(
     }
 }
 
-fun formatTimestamp(timestamp: Long): String {
-    val sdf = SimpleDateFormat("HH:mm:ss (MMM dd)", Locale.getDefault())
-    return sdf.format(Date(timestamp))
+/** Short label of the active type filter, shown as a chip above the list. */
+@Composable
+private fun filterChipLabel(filterType: String): String = when (filterType) {
+    EventFilter.SELF_UNLOCKED -> stringResource(R.string.filter_chip_self_unlocked)
+    EventFilter.LOCK -> stringResource(R.string.filter_chip_lock)
+    EventFilter.UNLOCK -> stringResource(R.string.filter_chip_unlock)
+    else -> filterType
 }
 
-fun backupDateStamp(): String =
-    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
+/** Translated texts for [DateRangeUtils.formatRange]. */
+@Composable
+private fun rangeLabels(): DateRangeUtils.RangeLabels {
+    val resources = LocalResources.current
+    val any = stringResource(R.string.range_any)
+    return DateRangeUtils.RangeLabels(
+        between = { a, b -> resources.getString(R.string.range_between, a, b) },
+        from = { resources.getString(R.string.range_from, it) },
+        until = { resources.getString(R.string.range_until, it) },
+        any = any
+    )
+}
+
+private val timeThisYear = DateTimeFormatter.ofPattern("HH:mm:ss (MMM dd)")
+private val timeOtherYear = DateTimeFormatter.ofPattern("HH:mm:ss (MMM dd, yyyy)")
+
+/** Event time; the year is shown only for events from another year than the current one. */
+fun formatTimestamp(timestamp: Long): String {
+    val time = Instant.ofEpochMilli(timestamp).atZone(ZoneId.systemDefault())
+    val formatter = if (time.year == LocalDate.now().year) timeThisYear else timeOtherYear
+    // Locale is read on every call, so a language change while the app runs is respected.
+    return time.format(formatter.withLocale(Locale.getDefault()))
+}
+
+fun backupDateStamp(): String = LocalDate.now().toString() // yyyy-MM-dd

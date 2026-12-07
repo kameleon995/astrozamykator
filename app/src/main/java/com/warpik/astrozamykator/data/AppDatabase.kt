@@ -5,7 +5,7 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 
-@Database(entities = [CarEvent::class], version = 2, exportSchema = false)
+@Database(entities = [CarEvent::class], version = 2, exportSchema = true)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun carEventDao(): CarEventDao
 
@@ -20,7 +20,9 @@ abstract class AppDatabase : RoomDatabase() {
                     AppDatabase::class.java,
                     "astrozamykator_database"
                 )
-                    .fallbackToDestructiveMigration(true) // Simplest for now since it's a dev app
+                    // No destructive fallback: the database holds real history. A schema change
+                    // must come with a Migration; without one the app fails loudly instead of
+                    // silently wiping all events.
                     .build()
                 INSTANCE = instance
                 instance

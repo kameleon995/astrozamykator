@@ -23,7 +23,16 @@ object EventBackup {
     const val FORMAT_VERSION = 1
     private val VALID_TYPES = setOf("LOCK", "UNLOCK")
 
-    class InvalidBackupException(message: String, cause: Throwable? = null) : Exception(message, cause)
+    /** Why a backup file was rejected; the UI turns this into a translated message. */
+    enum class Reason { NOT_OURS, UNSUPPORTED_VERSION, UNKNOWN_TYPE, DUPLICATE_IDS, DAMAGED }
+
+    class InvalidBackupException(
+        val reason: Reason,
+        message: String,
+        /** Extra values for the message: the version, or the type and position. */
+        val details: List<Any> = emptyList(),
+        cause: Throwable? = null
+    ) : Exception(message, cause)
 
     fun toJson(events: List<CarEvent>, exportedAt: Long = System.currentTimeMillis()): String {
         val array = JSONArray()
@@ -47,24 +56,25 @@ object EventBackup {
 
     /**
      * Parses a backup file. Throws [InvalidBackupException] if the file is not a valid backup.
-     * Links that point to events missing from the file are dropped (set to null).
+     * A link is kept only if it is consistent: the partner exists in the file, is of the other
+     * type (LOCK <-> UNLOCK) and links back. Any other link is dropped (set to null).
      */
     fun fromJson(json: String): List<CarEvent> {
         try {
             val root = JSONObject(json)
             if (root.optString("app") != APP_ID) {
-                throw InvalidBackupException("This file is not an Astrozamykator backup")
+                throw InvalidBackupException(Reason.NOT_OURS, "This file is not an Astrozamykator backup")
             }
             val version = root.optInt("formatVersion", -1)
             if (version != FORMAT_VERSION) {
-                throw InvalidBackupException("Unsupported backup version: $version")
+                throw InvalidBackupException(Reason.UNSUPPORTED_VERSION, "Unsupported backup version: $version", listOf(version))
             }
             val array = root.getJSONArray("events")
             val events = (0 until array.length()).map { i ->
                 val obj = array.getJSONObject(i)
                 val type = obj.getString("type")
                 if (type !in VALID_TYPES) {
-                    throw InvalidBackupException("Unknown event type \"$type\" at position $i")
+                    throw InvalidBackupException(Reason.UNKNOWN_TYPE, "Unknown event type \"$type\" at position $i", listOf(type, i))
                 }
                 CarEvent(
                     id = obj.getInt("id"),
@@ -76,18 +86,16 @@ object EventBackup {
             }
             val ids = events.map { it.id }
             if (ids.size != ids.toSet().size) {
-                throw InvalidBackupException("Backup contains duplicate event ids")
+                throw InvalidBackupException(Reason.DUPLICATE_IDS, "Backup contains duplicate event ids")
             }
-            val idSet = ids.toSet()
+            val byId = events.associateBy { it.id }
             return events.map { event ->
-                if (event.linkedEventId != null && event.linkedEventId !in idSet) {
-                    event.copy(linkedEventId = null)
-                } else {
-                    event
-                }
+                val partner = event.linkedEventId?.let(byId::get)
+                val consistent = partner != null && partner.type != event.type && partner.linkedEventId == event.id
+                if (event.linkedEventId != null && !consistent) event.copy(linkedEventId = null) else event
             }
         } catch (e: JSONException) {
-            throw InvalidBackupException("The file is damaged or not a JSON backup", e)
+            throw InvalidBackupException(Reason.DAMAGED, "The file is damaged or not a JSON backup", cause = e)
         }
     }
 }

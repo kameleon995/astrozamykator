@@ -1,0 +1,6 @@
+# Store and check out text files with LF (Android Studio follows .editorconfig).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
