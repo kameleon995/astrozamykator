@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Agent handoff notes (local only, not committed)
+/HANDOFF.md
+/TASK.md
+/WALKTHROUGH.md
+/backups/

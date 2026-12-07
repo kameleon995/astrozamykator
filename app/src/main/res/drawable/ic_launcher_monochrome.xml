@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version for Android themed icons. Holes are made with evenOdd fills. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FF000000" android:pathData="M33,72 L41,72 L41,76 Q41,77 40,77 L34,77 Q33,77 33,76 Z M67,72 L75,72 L75,76 Q75,77 74,77 L68,77 Q67,77 67,76 Z" />
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M30,58 Q30,54 34,54 L38.5,54 L42,45 Q43,42 46,42 L62,42 Q65,42 66,45 L69.5,54 L74,54 Q78,54 78,58 L78,69 Q78,72 75,72 L33,72 Q30,72 30,69 Z M44,52 L46.5,45.5 L61.5,45.5 L64,52 Z M33.5,61 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z M68.5,61 a3,3 0 1,0 6,0 a3,3 0 1,0 -6,0 Z M47,63 L61,63 L61,66 L47,66 Z" />
+    <path android:fillColor="#FF000000" android:fillType="evenOdd" android:pathData="M61,37 a10,10 0 1,0 20,0 a10,10 0 1,0 -20,0 Z M67,37.5 L67,34.5 A4,4 0 0 1 75,34.5 L75,37.5 L73.2,37.5 L73.2,34.5 A2.2,2.2 0 0 0 68.8,34.5 L68.8,37.5 Z M66,37.5 L76,37.5 L76,44.5 L66,44.5 Z M69.8,40.3 a1.2,1.2 0 1,0 2.4,0 a1.2,1.2 0 1,0 -2.4,0 Z M70.5,40.5 L71.5,40.5 L71.5,43 L70.5,43 Z" />
+</vector>

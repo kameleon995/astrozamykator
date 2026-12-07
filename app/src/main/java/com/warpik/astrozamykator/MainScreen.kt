@@ -1,10 +1,13 @@
 package com.warpik.astrozamykator
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -12,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -29,8 +33,35 @@ fun MainScreen(viewModel: CarViewModel) {
     val filterType by viewModel.filterType.collectAsState()
     val filterStart by viewModel.filterStartDate.collectAsState()
     val filterEnd by viewModel.filterEndDate.collectAsState()
+    val pendingImport by viewModel.pendingImport.collectAsState()
+
+    val context = LocalContext.current
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showMenu by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    // When a new event lands at the top of the list (or the top changes after a filter,
+    // delete or import), scroll up so it is visible. Without this, LazyColumn keeps its
+    // position anchored to the previously first item and the new event stays off-screen.
+    val topEventId = events.firstOrNull()?.id
+    LaunchedEffect(topEventId) {
+        if (topEventId != null) listState.animateScrollToItem(0)
+    }
+
+    LaunchedEffect(Unit) {
+        viewModel.messages.collect { snackbarHostState.showSnackbar(it) }
+    }
+
+    val exportLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> uri?.let { viewModel.exportHistory(it, context.contentResolver) } }
+
+    val importLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.readBackup(it, context.contentResolver) } }
 
     Scaffold(
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 title = { Text("Astrozamykator") },
@@ -39,8 +70,31 @@ fun MainScreen(viewModel: CarViewModel) {
                         Icon(
                             Icons.Default.FilterList,
                             contentDescription = "Filter",
-                            tint = if (filterType != null || filterStart != null) MaterialTheme.colorScheme.primary else Color.Gray
+                            tint = if (filterType != null || filterStart != null || filterEnd != null) MaterialTheme.colorScheme.primary else Color.Gray
                         )
+                    }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) {
+                            Icon(Icons.Default.MoreVert, contentDescription = "More options")
+                        }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text("Export history") },
+                                leadingIcon = { Icon(Icons.Default.Upload, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    exportLauncher.launch("astrozamykator-backup-${backupDateStamp()}.json")
+                                }
+                            )
+                            DropdownMenuItem(
+                                text = { Text("Import history") },
+                                leadingIcon = { Icon(Icons.Default.Download, contentDescription = null) },
+                                onClick = {
+                                    showMenu = false
+                                    importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+                                }
+                            )
+                        }
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -83,6 +137,7 @@ fun MainScreen(viewModel: CarViewModel) {
             Spacer(modifier = Modifier.height(12.dp))
 
             LazyColumn(
+                state = listState,
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
@@ -107,9 +162,30 @@ fun MainScreen(viewModel: CarViewModel) {
         )
     }
 
+    pendingImport?.let { imported ->
+        AlertDialog(
+            onDismissRequest = { viewModel.cancelImport() },
+            title = { Text("Restore history?") },
+            text = {
+                Text(
+                    "The backup has ${imported.size} events. Restoring replaces the whole current history " +
+                        "and cannot be undone. Export the current history first if you want to keep it."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = { viewModel.confirmImport() }) { Text("Restore", color = Color.Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.cancelImport() }) { Text("Cancel") }
+            }
+        )
+    }
+
     if (showFilterSheet) {
         FilterDialog(
             currentType = filterType,
+            currentStart = filterStart,
+            currentEnd = filterEnd,
             onDismiss = { showFilterSheet = false },
             onApply = { type, start, end ->
                 viewModel.setFilterType(type)
@@ -213,8 +289,10 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
             if (event.type == "UNLOCK") {
                 Text(
                     text = if (event.wasLocked == true) "Found locked" else "SELF-UNLOCKED!",
+                    // Same size as the other status lines ("Still locked...", "Locked at ...").
+                    // Without an explicit style this used the default bodyLarge (16sp) instead of 12sp.
+                    style = MaterialTheme.typography.bodySmall,
                     color = if (isSelfUnlocked) Color.Red else Color.Black.copy(alpha = 0.6f),
-                    //color = if (isSelfUnlocked) Color.Red else Color.Unspecified,
                     fontWeight = if (isSelfUnlocked) FontWeight.ExtraBold else FontWeight.Normal
                 )
             }
@@ -279,17 +357,17 @@ fun EventItemLinked(event: CarEvent, viewModel: CarViewModel, onDelete: () -> Un
 
 @Composable
 fun ActiveFiltersView(filterType: String?, filterStart: Long?, filterEnd: Long?, onClear: () -> Unit) {
-    if (filterType != null || filterStart != null) {
+    if (filterType != null || filterStart != null || filterEnd != null) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("Filters: ", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold)
             if (filterType != null) {
-                SuggestionChip(onClick = {}, label = { Text(filterType) }, modifier = Modifier.padding(end = 4.dp))
+                SuggestionChip(onClick = {}, label = { Text(EventFilter.label(filterType)) }, modifier = Modifier.padding(end = 4.dp))
             }
-            if (filterStart != null) {
-                SuggestionChip(onClick = {}, label = { Text("Date Range") })
+            if (filterStart != null || filterEnd != null) {
+                SuggestionChip(onClick = {}, label = { Text(DateRangeUtils.formatRange(filterStart, filterEnd)) })
             }
             Spacer(modifier = Modifier.weight(1f))
             Text(
@@ -329,17 +407,30 @@ fun UnlockDialog(onDismiss: () -> Unit, onConfirm: (Boolean) -> Unit) {
     )
 }
 
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun FilterDialog(currentType: String?, onDismiss: () -> Unit, onApply: (String?, Long?, Long?) -> Unit) {
+fun FilterDialog(
+    currentType: String?,
+    currentStart: Long?,
+    currentEnd: Long?,
+    onDismiss: () -> Unit,
+    onApply: (String?, Long?, Long?) -> Unit
+) {
     var selectedType by remember { mutableStateOf(currentType) }
+    var start by remember { mutableStateOf(currentStart) }
+    var end by remember { mutableStateOf(currentEnd) }
+    var showDatePicker by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Filter Events") },
         text = {
-            Column {
-                Text("Type")
-                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Type", style = MaterialTheme.typography.titleSmall)
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     FilterChip(
                         selected = selectedType == null,
                         onClick = { selectedType = null },
@@ -352,18 +443,81 @@ fun FilterDialog(currentType: String?, onDismiss: () -> Unit, onApply: (String?,
                         selected = selectedType == "UNLOCK",
                         onClick = { selectedType = "UNLOCK" },
                         label = { Text("Unlock") })
+                    FilterChip(
+                        selected = selectedType == EventFilter.SELF_UNLOCKED,
+                        onClick = { selectedType = EventFilter.SELF_UNLOCKED },
+                        leadingIcon = { Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp)) },
+                        label = { Text("Self-unlocked only") })
                 }
-                // Date range picker would be complex to add fully here, so let's stick to type for now
-                // or just add a "Last 24h" filter option for simplicity.
+
+                Spacer(modifier = Modifier.height(8.dp))
+                Text("Date range", style = MaterialTheme.typography.titleSmall)
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = start == null && end == null,
+                        onClick = { start = null; end = null },
+                        label = { Text("Any") })
+                    FilterChip(
+                        selected = end == null && start == DateRangeUtils.startOfLastDays(7),
+                        onClick = { start = DateRangeUtils.startOfLastDays(7); end = null },
+                        label = { Text("7 days") })
+                    FilterChip(
+                        selected = end == null && start == DateRangeUtils.startOfLastDays(30),
+                        onClick = { start = DateRangeUtils.startOfLastDays(30); end = null },
+                        label = { Text("30 days") })
+                }
+                OutlinedButton(
+                    onClick = { showDatePicker = true },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Default.DateRange, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(if (start == null && end == null) "Choose dates..." else DateRangeUtils.formatRange(start, end))
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onApply(selectedType, null, null) }) { Text("Apply") }
+            TextButton(onClick = { onApply(selectedType, start, end) }) { Text("Apply") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         }
     )
+
+    if (showDatePicker) {
+        val pickerState = rememberDateRangePickerState(
+            initialSelectedStartDateMillis = start?.let { DateRangeUtils.localToPickerDay(it) },
+            initialSelectedEndDateMillis = end?.let { DateRangeUtils.localToPickerDay(it) }
+        )
+        DatePickerDialog(
+            onDismissRequest = { showDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    enabled = pickerState.selectedStartDateMillis != null,
+                    onClick = {
+                        val pickedStart = pickerState.selectedStartDateMillis
+                        if (pickedStart != null) {
+                            start = DateRangeUtils.pickerDayToLocalStart(pickedStart)
+                            // A single picked day means "only that day".
+                            end = DateRangeUtils.pickerDayToLocalEnd(pickerState.selectedEndDateMillis ?: pickedStart)
+                        }
+                        showDatePicker = false
+                    }
+                ) { Text("OK") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDatePicker = false }) { Text("Cancel") }
+            }
+        ) {
+            DateRangePicker(state = pickerState, modifier = Modifier.weight(1f))
+        }
+    }
 }
 
 fun formatTimestamp(timestamp: Long): String {
     val sdf = SimpleDateFormat("HH:mm:ss (MMM dd)", Locale.getDefault())
     return sdf.format(Date(timestamp))
 }
+
+fun backupDateStamp(): String =
+    SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(Date())
